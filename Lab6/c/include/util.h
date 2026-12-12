@@ -18,6 +18,18 @@
         } while (true);                                 \
     }
 
+/** Round value upward to a multiple of alignment; alignment must be a nonzero power of two. */
+static inline uintptr_t align_up(uintptr_t value, uintptr_t alignment)
+{
+    return (value + alignment - 1) & ~(alignment - 1);
+}
+
+/** Round value downward to a multiple of alignment; alignment must be a nonzero power of two. */
+static inline uintptr_t align_down(uintptr_t value, uintptr_t alignment)
+{
+    return value & ~(alignment - 1);
+}
+
 /* fill a memory area with value */
 void *memset(void *dest, int value, size_t count);
 

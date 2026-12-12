@@ -1,12 +1,14 @@
 #ifndef LAB6_C_PERIPHERAL_H
 #define LAB6_C_PERIPHERAL_H
 
+#include "config.h"
+
 /*****************************************************************************************
  * MMIO
  * ref: https://cs140e.sergio.bz/docs/BCM2837-ARM-Peripherals.pdf
  *      section 1.2.3, page 6
  *****************************************************************************************/
-#define MMIO_BASE 0x3F000000
+#define MMIO_BASE (KERNEL_LINEAR_BASE + PA_DEVICE_BASE)
 
 /*****************************************************************************************
  * GPIO
@@ -83,15 +85,15 @@
 #define AUX_SPI1_IO (AUX_BASE + 0x000000D0)
 #define AUX_SPI1_PEEK (AUX_BASE + 0x000000D4)
 
-#define AUX_IRQ_MINI_UART        (1 << 0)
-#define AUX_MU_IER_RX            (1 << 0)
-#define AUX_MU_IER_TX            (1 << 1)
-#define AUX_MU_IIR_NO_INTERRUPT  (1 << 0)
-#define AUX_MU_IIR_ID_MASK       (3 << 1)
-#define AUX_MU_IIR_ID_TX         (1 << 1)
-#define AUX_MU_IIR_ID_RX         (2 << 1)
+#define AUX_IRQ_MINI_UART (1 << 0)
+#define AUX_MU_IER_RX (1 << 0)
+#define AUX_MU_IER_TX (1 << 1)
+#define AUX_MU_IIR_NO_INTERRUPT (1 << 0)
+#define AUX_MU_IIR_ID_MASK (3 << 1)
+#define AUX_MU_IIR_ID_TX (1 << 1)
+#define AUX_MU_IIR_ID_RX (2 << 1)
 #define AUX_MU_IIR_ID_RX_TIMEOUT (3 << 1)
-#define AUX_MU_LSR_DATA_READY    (1 << 0)
-#define AUX_MU_LSR_TX_READY      (1 << 5)
+#define AUX_MU_LSR_DATA_READY (1 << 0)
+#define AUX_MU_LSR_TX_READY (1 << 5)
 
 #endif

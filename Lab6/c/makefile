@@ -35,16 +35,20 @@ $(BUILD_DIR)/%_s.o: $(SRC_DIR)/%.S
 	$(CC) $(ASMFLAGS) -MMD -c $< -o $@
 
 C_FILES = $(wildcard $(SRC_DIR)/*.c)
-ASM_FILES = $(wildcard $(SRC_DIR)/*.S)
+ASM_FILES = $(filter-out $(SRC_DIR)/linker.ld.S,$(wildcard $(SRC_DIR)/*.S))
 OBJ_FILES = $(C_FILES:$(SRC_DIR)/%.c=$(BUILD_DIR)/%_c.o)
 OBJ_FILES += $(ASM_FILES:$(SRC_DIR)/%.S=$(BUILD_DIR)/%_s.o)
 
 DEP_FILES = $(OBJ_FILES:%.o=%.d)
 -include $(DEP_FILES)
 
-$(BIN_DIR)/kernel8.img: $(SRC_DIR)/linker.ld $(OBJ_FILES)
+$(BUILD_DIR)/linker.ld: $(SRC_DIR)/linker.ld.S $(INC_DIR)/config.h $(INC_DIR)/arm_v8.h
 	@mkdir -p $(@D)
-	$(LD) $(LDFLAGS) -T $(SRC_DIR)/linker.ld -o $(BUILD_DIR)/kernel8.elf $(OBJ_FILES) -Map=$(BUILD_DIR)/kernel8.map
+	$(CC) -E -P -x c -I$(INC_DIR) $< -o $@
+
+$(BIN_DIR)/kernel8.img: $(BUILD_DIR)/linker.ld $(OBJ_FILES)
+	@mkdir -p $(@D)
+	$(LD) $(LDFLAGS) -T $(BUILD_DIR)/linker.ld -o $(BUILD_DIR)/kernel8.elf $(OBJ_FILES) -Map=$(BUILD_DIR)/kernel8.map
 	$(OBJCOPY) $(BUILD_DIR)/kernel8.elf -O binary $@
 
 clean:

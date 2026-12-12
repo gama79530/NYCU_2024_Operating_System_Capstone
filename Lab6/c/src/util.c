@@ -4,6 +4,9 @@
 
 /***** Private types *****/
 
+/* Word stores must be allowed to alias any destination object. */
+typedef uint64_t memset_word_t __attribute__((__may_alias__));
+
 /***** Private data *****/
 
 /***** Private function declarations *****/
@@ -13,8 +16,24 @@
 void *memset(void *dest, int value, size_t count)
 {
     unsigned char *bytes = dest;
-    for (size_t i = 0; i < count; i++) {
-        bytes[i] = (unsigned char) value;
+    unsigned char byte = (unsigned char) value;
+
+    /* Reach an 8-byte boundary before using word stores. */
+    while (count > 0 && ((uintptr_t) bytes & (sizeof(memset_word_t) - 1)) != 0) {
+        *bytes++ = byte;
+        count--;
+    }
+
+    memset_word_t word = (memset_word_t) byte * UINT64_C(0x0101010101010101);
+    while (count >= sizeof(memset_word_t)) {
+        *(memset_word_t *) bytes = word;
+        bytes += sizeof(memset_word_t);
+        count -= sizeof(memset_word_t);
+    }
+
+    while (count > 0) {
+        *bytes++ = byte;
+        count--;
     }
     return dest;
 }
