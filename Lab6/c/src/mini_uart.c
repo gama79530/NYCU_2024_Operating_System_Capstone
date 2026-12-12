@@ -10,10 +10,9 @@
 
 /***** Private function declarations *****/
 
-/* Read one raw byte directly from Mini UART, waiting until data is ready. */
+/** Wait for RX data and read one raw byte without newline conversion. */
 static char mini_uart_getb_polling(void);
-
-/* Write one raw byte directly to Mini UART, waiting until TX is ready. */
+/** Wait for TX space and write one raw byte without newline conversion. */
 static void mini_uart_putb_polling(char c);
 
 /***** Function implementations *****/
@@ -50,27 +49,19 @@ void mini_uart_init(void)
     put32(AUX_MU_CNTL, 3);                 /* Enable the receiver and transmitter. */
 }
 
+char mini_uart_getc(void)
+{
+    char c = mini_uart_getb_polling();
+
+    return c == '\r' ? '\n' : c;
+}
+
 static char mini_uart_getb_polling(void)
 {
     while ((get32(AUX_MU_LSR) & AUX_MU_LSR_DATA_READY) == 0) {
     }
 
     return (char) (get32(AUX_MU_IO) & 0xff);
-}
-
-static void mini_uart_putb_polling(char c)
-{
-    while ((get32(AUX_MU_LSR) & AUX_MU_LSR_TX_READY) == 0) {
-    }
-
-    put32(AUX_MU_IO, (uint8_t) c);
-}
-
-char mini_uart_getc(void)
-{
-    char c = mini_uart_getb_polling();
-
-    return c == '\r' ? '\n' : c;
 }
 
 void mini_uart_putc(char c)
@@ -80,6 +71,14 @@ void mini_uart_putc(char c)
     }
 
     mini_uart_putb_polling(c);
+}
+
+static void mini_uart_putb_polling(char c)
+{
+    while ((get32(AUX_MU_LSR) & AUX_MU_LSR_TX_READY) == 0) {
+    }
+
+    put32(AUX_MU_IO, (uint8_t) c);
 }
 
 void mini_uart_puts(const char *s)

@@ -1,7 +1,8 @@
 #include "config.h"
+
 ENTRY(_start)
 
-/* Program header definitions */
+/* ELF segment flags describe the image; MMU descriptors set runtime permissions. */
 PHDRS {
     text PT_LOAD FLAGS(5);   /* R-X */
     rodata PT_LOAD FLAGS(4); /* R-- */
@@ -10,26 +11,39 @@ PHDRS {
 
 SECTIONS
 {
-    /* Kernel load address */
+    /* Linked high; the raw image is loaded at PA_KERNEL_LOAD_BASE. */
     . = KERNEL_BASE;
-    .text.boot : ALIGN(0x10) {KEEP(*(.text.boot))}    :text   /* Early boot code */
-    .text      : ALIGN(0x10) {*(.text .text.*)}       :text   /* kernel main code */
-    .rodata    : ALIGN(0x10) {*(.rodata .rodata.*)}   :rodata /* Read-only data */
-    .data      : ALIGN(0x10) {*(.data .data.*)}       :data   /* Initialized data */
+    .text.boot : ALIGN(0x10) {
+        KEEP(*(.text.boot))
+    } :text
+
+    .text : ALIGN(0x10) {
+        *(.text .text.*)
+    } :text
+
+    .rodata : ALIGN(0x10) {
+        *(.rodata .rodata.*)
+    } :rodata
+
+    .data : ALIGN(0x10) {
+        *(.data .data.*)
+    } :data
     PROVIDE(KERNEL_END = .);
 
     . = ALIGN(0x10);
     PROVIDE(SYSTEM_RESERVED_BASE = .);
 
+    /* Zeroed at boot; neither BSS nor the tables occupy raw image payload. */
     .bss (NOLOAD) : {
         PROVIDE(BSS_BASE  = .);
         *(.bss .bss.*)
         *(COMMON)
         . = ALIGN(0x10);
         PROVIDE(BSS_END = .);
-    } : data
+    } :data
 
-    .page_tables ALIGN(PAGE_SIZE) (NOLOAD) : {                   /* Reserve 16 KiB for four 4 KiB page tables. */
+    /* Four separate 4 KiB-aligned pages: three kernel tables and an empty root. */
+    .page_tables ALIGN(PAGE_SIZE) (NOLOAD) : {
         PROVIDE(TABLE_CLEAN_DEST = .);
         PROVIDE(KERNEL_PGD = .);
         . += PAGE_SIZE;
@@ -40,7 +54,7 @@ SECTIONS
         PROVIDE(EMPTY_PGD = .);
         . += PAGE_SIZE;
         PROVIDE(TABLE_CLEAN_SIZE = ABSOLUTE(. - TABLE_CLEAN_DEST));
-    } : data
+    } :data
 
     PROVIDE(SYSTEM_RESERVED_END = .);
 

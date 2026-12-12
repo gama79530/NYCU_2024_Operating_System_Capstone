@@ -11,21 +11,18 @@
 
 /***** Private function declarations *****/
 
-/* Bridge the printf library's putc callback to mini UART output. */
+/** Bridge the printf library's putc callback to mini UART output. */
 static void printf_putc(void *context, char c);
-
-/* Kernel C entry point after early assembly boot. */
-void main(uintptr_t dtb_addr);
 
 /***** Function implementations *****/
 
+/** Enter the polling shell after boot.S establishes the high kernel mappings. */
 void main(uintptr_t dtb_addr)
 {
-    /* initialization */
+    /* UART must be ready before it becomes the printf output destination. */
     mini_uart_init();
     init_printf(NULL, printf_putc);
 
-    /* enter shell */
     shell_run();
 
     return;

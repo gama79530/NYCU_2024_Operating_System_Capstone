@@ -1,21 +1,22 @@
 #include "exception.h"
 
-#define EXCEPTION_FRAME_SIZE 272
-#define EXCEPTION_FRAME_REGS_0_1 0
-#define EXCEPTION_FRAME_REGS_2_3 16
-#define EXCEPTION_FRAME_REGS_4_5 32
-#define EXCEPTION_FRAME_REGS_6_7 48
-#define EXCEPTION_FRAME_REGS_8_9 64
-#define EXCEPTION_FRAME_REGS_10_11 80
-#define EXCEPTION_FRAME_REGS_12_13 96
-#define EXCEPTION_FRAME_REGS_14_15 112
-#define EXCEPTION_FRAME_REGS_16_17 128
-#define EXCEPTION_FRAME_REGS_18_19 144
-#define EXCEPTION_FRAME_REGS_20_21 160
-#define EXCEPTION_FRAME_REGS_22_23 176
-#define EXCEPTION_FRAME_REGS_24_25 192
-#define EXCEPTION_FRAME_REGS_26_27 208
-#define EXCEPTION_FRAME_REGS_28_29 224
+/* Byte offsets must match exception_frame_t; 272 bytes preserves SP alignment. */
+#define EXCEPTION_FRAME_SIZE             272
+#define EXCEPTION_FRAME_REGS_0_1         0
+#define EXCEPTION_FRAME_REGS_2_3         16
+#define EXCEPTION_FRAME_REGS_4_5         32
+#define EXCEPTION_FRAME_REGS_6_7         48
+#define EXCEPTION_FRAME_REGS_8_9         64
+#define EXCEPTION_FRAME_REGS_10_11       80
+#define EXCEPTION_FRAME_REGS_12_13       96
+#define EXCEPTION_FRAME_REGS_14_15       112
+#define EXCEPTION_FRAME_REGS_16_17       128
+#define EXCEPTION_FRAME_REGS_18_19       144
+#define EXCEPTION_FRAME_REGS_20_21       160
+#define EXCEPTION_FRAME_REGS_22_23       176
+#define EXCEPTION_FRAME_REGS_24_25       192
+#define EXCEPTION_FRAME_REGS_26_27       208
+#define EXCEPTION_FRAME_REGS_28_29       224
 #define EXCEPTION_FRAME_REGS_30_RESERVED 240
 #define EXCEPTION_FRAME_SPSR_EL1_ELR_EL1 256
 
@@ -27,7 +28,7 @@
     b       \target
 .endm
 
-// Save all general registers plus SPSR_EL1/ELR_EL1 into exception_frame_t.
+// Mask asynchronous exceptions before saving the interrupted register context.
 .macro save_exception_frame
     msr     daifset, #0xf
     sub     sp, sp, #EXCEPTION_FRAME_SIZE
@@ -68,8 +69,8 @@
 /*
  * EL1 exception vector table.
  *
- * VBAR_EL1 points here. Each entry branches to a generated stub that saves the
- * frame and calls exception_dispatch().
+ * VBAR_EL1 requires a 2 KiB-aligned base; each slot is 128 bytes apart.
+ * Each entry branches to a stub that saves the frame and calls the C dispatcher.
  */
 .align 11
 .global vector_table_el1

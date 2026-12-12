@@ -3,19 +3,19 @@
 
 #include "types.h"
 
-/* Initialize GPIO pins and Mini UART registers in polling mode. */
+/** Configure GPIO14/15 and Mini UART for blocking, polled 115200-baud I/O. */
 void mini_uart_init(void);
 
-/* Read one character, using the RX buffer after async I/O is enabled. */
+/** Wait for one received character and normalize carriage return to newline. */
 char mini_uart_getc(void);
 
-/* Write one character, using the TX buffer after async I/O is enabled. */
+/** Wait for TX space and write a character, expanding newline to CRLF. */
 void mini_uart_putc(char c);
 
-/* Write a null-terminated string to Mini UART. */
+/** Write a null-terminated string using mini_uart_putc(). */
 void mini_uart_puts(const char *s);
 
-/* Write a string followed by a newline to Mini UART. */
+/** Write a null-terminated string followed by a newline. */
 void mini_uart_putln(const char *s);
 
 #endif

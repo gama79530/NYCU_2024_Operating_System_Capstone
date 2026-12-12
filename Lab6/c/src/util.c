@@ -24,6 +24,7 @@ void *memset(void *dest, int value, size_t count)
         count--;
     }
 
+    /* Replicate the fill byte across each aligned 64-bit store. */
     memset_word_t word = (memset_word_t) byte * UINT64_C(0x0101010101010101);
     while (count >= sizeof(memset_word_t)) {
         *(memset_word_t *) bytes = word;
@@ -31,6 +32,7 @@ void *memset(void *dest, int value, size_t count)
         count -= sizeof(memset_word_t);
     }
 
+    /* Finish the trailing bytes without writing beyond the requested range. */
     while (count > 0) {
         *bytes++ = byte;
         count--;

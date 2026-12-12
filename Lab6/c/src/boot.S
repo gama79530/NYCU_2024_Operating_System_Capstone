@@ -14,8 +14,9 @@
 /*
  * Kernel entry point from firmware, bootloader, or QEMU.
  *
- * Keep only core 0 active, enter EL1 when starting from EL2, install the EL1
- * vector table, clear BSS, and call the C kernel entry.
+ * Keep only core 0 active, enter EL1, and build the bootstrap translation tables.
+ * Enable translation under the identity map, switch to high kernel addresses,
+ * install the stack and vectors, remove the identity map, and clear BSS.
  */
 .global _start
 .type _start, %function
@@ -29,7 +30,7 @@ _start:
     cbnz    x0, hang
 
 el2_entry:
-    /* Not at EL2 */
+    /* Skip the EL2 setup when the boot environment is not at EL2. */
     mrs     x0, CurrentEL                        // C4.3.1, p252
     lsr     x0, x0, #2
     cmp     x0, #2
@@ -47,45 +48,45 @@ el2_entry:
     eret
 
 el1_entry:
-    /* Not at EL1 */
+    /* Skip the EL1 setup when the boot environment is not at EL1. */
     mrs     x0, CurrentEL                        // C4.3.1, p252
     lsr     x0, x0, #2
     cmp     x0, #1
     bne     hang
 
-    /* Temporarily setup sp with physical address for the subsequent function call */
+    /* C helpers need a physical stack while address translation is disabled. */
     ldr     x0, =PA_KERNEL_STACK_TOP
     mov     sp, x0
 
-    /* clear four page tables */
+    /* Clear PGD/PUD/PMD and the empty PGD reserved for removing low mappings. */
     adrp    x0, TABLE_CLEAN_DEST
     mov     x1, xzr
     ldr     x2, =TABLE_CLEAN_SIZE
     bl      memset
 
-    /* initialize kernel page tables */
+    /* ADRP resolves the page-aligned symbols to physical addresses here. */
     adrp    x0, KERNEL_PGD
     adrp    x1, KERNEL_PUD
     adrp    x2, KERNEL_PMD
     bl      init_kernel_tables
 
-    /* reset TLB */
+    /* Complete table stores and discard stale translations before MMU enable. */
     dsb     sy
     tlbi    vmalle1
     dsb     sy
     isb
 
-    /* enable MMU */
+    /* Identity mapping keeps this low-address code and its literal pool valid. */
     ldr     x0, =SCTLR_EL1_VALUE
     msr     sctlr_el1, x0
     isb
 
-    /* enter high VA */
+    /* Load the absolute linked address, then leave the identity-mapped alias. */
     ldr     x0, =kernel_entry
     br      x0
 
 kernel_entry:
-    /* The stack grows downward from the kernel load address. */
+    /* Reuse the same physical stack through its high virtual alias. */
     ldr     x0, =KERNEL_STACK_TOP
     mov     sp, x0
 
@@ -94,7 +95,7 @@ kernel_entry:
     msr     vbar_el1, x0                         // D8.2.96, p2065
     isb
 
-    /* uninstall ttbr0_el1 */
+    /* Keep TTBR1's kernel map; give TTBR0 an empty root and invalidate the TLB. */
     ldr     x0, =PA_EMPTY_PGD
     msr     ttbr0_el1, x0
     isb
@@ -102,14 +103,14 @@ kernel_entry:
     dsb     sy
     isb
 
-    /* clear bss section */
+    /* Initialize C static storage without clearing the separate table area. */
     ldr     x0, =BSS_BASE
     mov     x1, xzr
     ldr     x2, =BSS_SIZE
     bl      memset
 
-    /* step into C kerenl main */
-    mov     x0, x19                              // pass the dtb pointer
+    /* Preserve the DTB handoff as a physical address for later discovery. */
+    mov     x0, x19
     bl      main
 
 /* Park unsupported cores or impossible boot states. */

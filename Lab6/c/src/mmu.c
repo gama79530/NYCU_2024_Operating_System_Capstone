@@ -1,27 +1,26 @@
 #include "mmu.h"
 #include "arm_v8.h"
 #include "config.h"
-#include "peripheral.h"
-#include "util.h"
 
 /***** Private constants *****/
 
-#define DEFINE_MAP_ENTRY(name, shift)                                        \
-    uint64_t name(uintptr_t table_addr, uintptr_t pa_target, uintptr_t addr, \
-                  uint64_t descriptor_flags)                                 \
-    {                                                                        \
-        uint16_t index = (addr >> (shift)) & PT_INDEX_MASK;                  \
-        uint64_t descriptor = pa_target | descriptor_flags;                  \
-        ((uint64_t *) table_addr)[index] = descriptor;                       \
-        return descriptor;                                                   \
+/* Each level differs only in the virtual-address bits used to select an entry. */
+#define DEFINE_MAP_ENTRY(name, shift)                                                              \
+    uint64_t name(uintptr_t table_addr, uintptr_t pa_target, uintptr_t addr,                       \
+                  uint64_t descriptor_flags)                                                       \
+    {                                                                                              \
+        uint16_t index = (addr >> (shift)) & PT_INDEX_MASK;                                        \
+        uint64_t descriptor = pa_target | descriptor_flags;                                        \
+        ((uint64_t *) table_addr)[index] = descriptor;                                             \
+        return descriptor;                                                                         \
     }
 
-#define MMU_NORMAL_BLOCK_FLAGS \
+#define MMU_NORMAL_BLOCK_FLAGS                                                                     \
     (DESCRIPTOR_BLOCK | (MAIR_EL1_NORMAL_NC_IDX << 2) | DESCRIPTOR_ACCESS_FLAG)
-#define MMU_DEVICE_BLOCK_FLAGS \
+#define MMU_DEVICE_BLOCK_FLAGS                                                                     \
     (DESCRIPTOR_BLOCK | (MAIR_EL1_DEVICE_nGnRnE_IDX << 2) | DESCRIPTOR_ACCESS_FLAG)
-#define MMU_USER_PAGE_FLAGS                                                           \
-    (DESCRIPTOR_PAGE | (MAIR_EL1_NORMAL_NC_IDX << 2) | DESCRIPTOR_ACCESS_PERMISSION | \
+#define MMU_USER_PAGE_FLAGS                                                                        \
+    (DESCRIPTOR_PAGE | (MAIR_EL1_NORMAL_NC_IDX << 2) | DESCRIPTOR_ACCESS_PERMISSION |              \
      DESCRIPTOR_ACCESS_FLAG)
 
 /***** Private types *****/
@@ -34,13 +33,12 @@
 
 void init_kernel_tables(uintptr_t pa_kernel_pgd, uintptr_t pa_kernel_pud, uintptr_t pa_kernel_pmd)
 {
-    // PGD: install a descriptor pointing to the PUD. (512 GiB)
+    /* One L0 entry covers 512 GiB; its L1 entry covers the mapped 1 GiB. */
     map_pgd_entry(pa_kernel_pgd, pa_kernel_pud, KERNEL_LINEAR_BASE, DESCRIPTOR_TABLE);
 
-    // PUD: install a descriptor pointing to the PMD. (1 GiB)
     map_pud_entry(pa_kernel_pud, pa_kernel_pmd, KERNEL_LINEAR_BASE, DESCRIPTOR_TABLE);
 
-    /* PMD: map normal memory using 2 MiB blocks, total 512 entries. */
+    /* Split that 1 GiB into 512 blocks so RAM and MMIO have different attributes. */
     uintptr_t pa_target = 0;
     uintptr_t addr = KERNEL_LINEAR_BASE;
     for (int i = 0; i < 512; i++) {
@@ -50,6 +48,10 @@ void init_kernel_tables(uintptr_t pa_kernel_pgd, uintptr_t pa_kernel_pud, uintpt
         pa_target += PMD_BLOCK_SIZE;
         addr += PMD_BLOCK_SIZE;
     }
+    /*
+     * The same tables provide low identity and high linear mappings during boot.
+     * Complete descriptor stores before making the tables visible to the MMU.
+     */
     __asm__ volatile(
         "dsb sy\n"
         "msr ttbr1_el1, %[ttbr1]\n"

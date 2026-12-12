@@ -7,7 +7,7 @@
 
 /***** Private constants *****/
 
-#define SHELL_PROMPT "$ "
+#define SHELL_PROMPT      "$ "
 #define SHELL_ERROR_COUNT (sizeof(shell_error_messages) / sizeof(shell_error_messages[0]))
 
 /***** Private types *****/
@@ -36,19 +36,36 @@ static const char *const shell_error_messages[] = {
 
 /***** Private function declarations *****/
 
-static const char *shell_error_string(shell_error_t error);
-static void shell_print_error(shell_error_t error);
-static void shell_clear_current_line(size_t length);
-static void shell_clear_prompt_line(size_t buffer_length);
-static void shell_redraw_prompt(const char *buffer);
+/** Read a null-terminated line; reject excess input while keeping it editable. */
 static shell_error_t shell_read_line(char *buffer, size_t capacity);
+
+/** Erase the visible terminal line and return the cursor to its beginning. */
+static void shell_clear_current_line(size_t length);
+/** Erase the prompt together with its buffered input. */
+static void shell_clear_prompt_line(size_t buffer_length);
+/** Restore the prompt and the previously accepted input after an error. */
+static void shell_redraw_prompt(const char *buffer);
+
+/** Split spaces in place; argv entries borrow storage from line. */
 static shell_error_t shell_parse_args(char *line, char *argv[], size_t capacity, size_t *argc);
+/** Return the immutable command table and its entry count. */
 static const command_t *shell_get_commands(size_t *count);
+/** Find an exact command-name match without a libc string dependency. */
 static const command_t *shell_find_command(const char *name);
-static void shell_print_usage(const command_t *command);
+/** Invoke the selected command or report an unknown command name. */
 static void shell_dispatch(size_t argc, char *argv[]);
+/** Print the command's argument syntax. */
+static void shell_print_usage(const command_t *command);
+
+/** List commands, or show usage and description for one command. */
 static void cmd_help(size_t argc, char *argv[]);
+/** Print the greeting when invoked without extra arguments. */
 static void cmd_hello(size_t argc, char *argv[]);
+
+/** Convert the consecutive negative error codes into message-table entries. */
+static const char *shell_error_string(shell_error_t error);
+/** Print an error with the shell's common prefix. */
+static void shell_print_error(shell_error_t error);
 
 /***** Function implementations *****/
 
@@ -82,44 +99,6 @@ void shell_run(void)
     }
 }
 
-static const char *shell_error_string(shell_error_t error)
-{
-    if (error >= SHELL_SUCCESS) {
-        return "Unknown shell error.";
-    }
-
-    size_t index = (size_t) (-error - 1);
-    if (index >= SHELL_ERROR_COUNT) {
-        return "Unknown shell error.";
-    }
-
-    return shell_error_messages[index];
-}
-
-static void shell_print_error(shell_error_t error)
-{
-    printf("Error: %s\n", shell_error_string(error));
-}
-
-static void shell_clear_current_line(size_t length)
-{
-    printf("\r");
-    for (size_t i = 0; i < length; i++) {
-        printf(" ");
-    }
-    printf("\r");
-}
-
-static void shell_clear_prompt_line(size_t buffer_length)
-{
-    shell_clear_current_line(sizeof(SHELL_PROMPT) - 1 + buffer_length);
-}
-
-static void shell_redraw_prompt(const char *buffer)
-{
-    printf(SHELL_PROMPT "%s", buffer);
-}
-
 static shell_error_t shell_read_line(char *buffer, size_t capacity)
 {
     size_t length = 0;
@@ -145,6 +124,7 @@ static shell_error_t shell_read_line(char *buffer, size_t capacity)
             continue;
         }
 
+        /* Reserve the terminator; rejected characters must not change the line. */
         if (length + 1 >= capacity) {
             shell_clear_prompt_line(length);
             shell_print_error(SHELL_ERROR_COMMAND_TOO_LONG);
@@ -156,6 +136,25 @@ static shell_error_t shell_read_line(char *buffer, size_t capacity)
         buffer[length] = '\0';
         printf("%c", c);
     }
+}
+
+static void shell_clear_current_line(size_t length)
+{
+    printf("\r");
+    for (size_t i = 0; i < length; i++) {
+        printf(" ");
+    }
+    printf("\r");
+}
+
+static void shell_clear_prompt_line(size_t buffer_length)
+{
+    shell_clear_current_line(sizeof(SHELL_PROMPT) - 1 + buffer_length);
+}
+
+static void shell_redraw_prompt(const char *buffer)
+{
+    printf(SHELL_PROMPT "%s", buffer);
 }
 
 static shell_error_t shell_parse_args(char *line, char *argv[], size_t capacity, size_t *argc)
@@ -179,6 +178,7 @@ static shell_error_t shell_parse_args(char *line, char *argv[], size_t capacity,
             cursor++;
         }
         if (*cursor != '\0') {
+            /* Each argument remains in the caller's line buffer. */
             *cursor++ = '\0';
         }
     }
@@ -218,11 +218,6 @@ static const command_t *shell_find_command(const char *name)
     return NULL;
 }
 
-static void shell_print_usage(const command_t *command)
-{
-    printf("Usage: %s\n", command->usage);
-}
-
 static void shell_dispatch(size_t argc, char *argv[])
 {
     const command_t *command = shell_find_command(argv[0]);
@@ -232,6 +227,11 @@ static void shell_dispatch(size_t argc, char *argv[])
     }
 
     printf("Unknown command: %s\n", argv[0]);
+}
+
+static void shell_print_usage(const command_t *command)
+{
+    printf("Usage: %s\n", command->usage);
 }
 
 static void cmd_help(size_t argc, char *argv[])
@@ -268,4 +268,23 @@ static void cmd_hello(size_t argc, char *argv[])
     }
 
     printf("Hello World!\n");
+}
+
+static const char *shell_error_string(shell_error_t error)
+{
+    if (error >= SHELL_SUCCESS) {
+        return "Unknown shell error.";
+    }
+
+    size_t index = (size_t) (-error - 1);
+    if (index >= SHELL_ERROR_COUNT) {
+        return "Unknown shell error.";
+    }
+
+    return shell_error_messages[index];
+}
+
+static void shell_print_error(shell_error_t error)
+{
+    printf("Error: %s\n", shell_error_string(error));
 }
