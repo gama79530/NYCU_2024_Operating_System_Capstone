@@ -56,4 +56,16 @@
 #define TCR_TG1 (0x2UL << 30)       // bits [31:30], 4 KiB granule size
 #define TCR_EL1_VALUE (TCR_T0SZ | TCR_TG0 | TCR_T1SZ | TCR_TG1)
 
+/* shell.c */
+#define CONFIG_SHELL_BUFFER_SIZE 128
+#define CONFIG_SHELL_MAX_ARGS 8
+
+#if CONFIG_SHELL_BUFFER_SIZE < 2
+#error "CONFIG_SHELL_BUFFER_SIZE must be at least 2"
+#endif
+
+#if CONFIG_SHELL_MAX_ARGS < 1
+#error "CONFIG_SHELL_MAX_ARGS must be at least 1"
+#endif
+
 #endif

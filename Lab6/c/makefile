@@ -12,7 +12,7 @@ BOOTLOADER_DIR = ../../BootLoader
 INITRAMFS ?= $(BOOTLOADER_DIR)/bin/initramfs.cpio
 DTB ?= $(BOOTLOADER_DIR)/bin/bcm2710-rpi-3-b.dtb
 
-CFLAGS = -Wall -nostdlib -nostartfiles -ffreestanding -mgeneral-regs-only -I$(INC_DIR)
+CFLAGS = -Wall -nostdlib -nostartfiles -ffreestanding -mgeneral-regs-only -I$(INC_DIR) -DPRINTF_LONG_SUPPORT
 ASMFLAGS = -I$(INC_DIR)
 LDFLAGS =
 DEBUG_FLAGS = -g

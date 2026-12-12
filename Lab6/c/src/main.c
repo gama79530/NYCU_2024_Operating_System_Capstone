@@ -1,6 +1,7 @@
 #include "types.h"
 #include "mini_uart.h"
 #include "printf.h"
+#include "shell.h"
 
 /***** Private constants *****/
 
@@ -14,20 +15,18 @@
 static void printf_putc(void *context, char c);
 
 /* Kernel C entry point after early assembly boot. */
-void main(uint64_t dtb_addr);
+void main(uintptr_t dtb_addr);
 
 /***** Function implementations *****/
 
-void main(uint64_t dtb_addr)
+void main(uintptr_t dtb_addr)
 {
     /* initialization */
     mini_uart_init();
     init_printf(NULL, printf_putc);
 
-    printf("Hello\n");
-    while(true){
-        mini_uart_putc(mini_uart_getc());
-    }
+    /* enter shell */
+    shell_run();
 
     return;
 }
