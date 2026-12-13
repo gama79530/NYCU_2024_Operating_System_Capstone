@@ -1,8 +1,11 @@
 #include "shell.h"
 
 #include "config.h"
+#include "error.h"
+#include "mailbox.h"
 #include "mini_uart.h"
 #include "printf.h"
+#include "string.h"
 #include "types.h"
 
 /***** Private constants *****/
@@ -61,6 +64,8 @@ static void shell_print_usage(const command_t *command);
 static void cmd_help(size_t argc, char *argv[]);
 /** Print the greeting when invoked without extra arguments. */
 static void cmd_hello(size_t argc, char *argv[]);
+/** Query board revision, ARM memory, or both through the firmware mailbox. */
+static void cmd_mailbox(size_t argc, char *argv[]);
 
 /** Convert the consecutive negative error codes into message-table entries. */
 static const char *shell_error_string(shell_error_t error);
@@ -191,6 +196,7 @@ static const command_t *shell_get_commands(size_t *count)
     static const command_t commands[] = {
         {"help", "help [command]", "List commands or show help for one command", cmd_help},
         {"hello", "hello", "Print Hello World!", cmd_hello},
+        {"mailbox", "mailbox [revision|memory]...", "Print all or selected hardware information", cmd_mailbox},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -203,14 +209,7 @@ static const command_t *shell_find_command(const char *name)
     const command_t *commands = shell_get_commands(&count);
 
     for (size_t i = 0; i < count; i++) {
-        const char *left = name;
-        const char *right = commands[i].name;
-
-        while (*left != '\0' && *left == *right) {
-            left++;
-            right++;
-        }
-        if (*left == *right) {
+        if (strcmp(name, commands[i].name) == 0) {
             return &commands[i];
         }
     }
@@ -270,13 +269,52 @@ static void cmd_hello(size_t argc, char *argv[])
     printf("Hello World!\n");
 }
 
+static void cmd_mailbox(size_t argc, char *argv[])
+{
+    bool show_revision = argc == 1;
+    bool show_memory = argc == 1;
+    uint32_t revision;
+    uint32_t memory_base;
+    uint32_t memory_size;
+    mailbox_error_t error;
+
+    for (size_t i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "revision") == 0) {
+            show_revision = true;
+        } else if (strcmp(argv[i], "memory") == 0) {
+            show_memory = true;
+        } else {
+            printf("Unknown mailbox query: %s\n", argv[i]);
+            return;
+        }
+    }
+
+    if (show_revision) {
+        error = mailbox_get_board_revision(&revision);
+        if (error != MAILBOX_SUCCESS) {
+            printf("Mailbox error: %s\n", mailbox_error_string(error));
+            return;
+        }
+        printf("Board revision : 0x%08X\n", revision);
+    }
+    if (show_memory) {
+        error = mailbox_get_arm_memory(&memory_base, &memory_size);
+        if (error != MAILBOX_SUCCESS) {
+            printf("Mailbox error: %s\n", mailbox_error_string(error));
+            return;
+        }
+        printf("ARM memory base: 0x%08X\n", memory_base);
+        printf("ARM memory size: 0x%08X\n", memory_size);
+    }
+}
+
 static const char *shell_error_string(shell_error_t error)
 {
     if (error >= SHELL_SUCCESS) {
         return "Unknown shell error.";
     }
 
-    size_t index = (size_t) (-error - 1);
+    size_t index = error_code_to_index(error);
     if (index >= SHELL_ERROR_COUNT) {
         return "Unknown shell error.";
     }

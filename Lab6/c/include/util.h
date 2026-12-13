@@ -1,6 +1,7 @@
 #ifndef LAB6_C_UTIL_H
 #define LAB6_C_UTIL_H
 
+#include "config.h"
 #include "types.h"
 
 /** Order explicit memory accesses system-wide. */
@@ -33,8 +34,29 @@ static inline uintptr_t align_down(uintptr_t value, uintptr_t alignment)
     return value & ~(alignment - 1);
 }
 
+/**
+ * Convert a VA in the kernel linear mapping to its PA.
+ * Requires a mapped kernel VA; does not walk page tables or translate user VAs.
+ */
+static inline uintptr_t kernel_virt_to_phys(uintptr_t va)
+{
+    return va - KERNEL_LINEAR_BASE;
+}
+
+/**
+ * Convert a PA below PHYS_MEMORY_SIZE to its kernel linear VA.
+ * The kernel mapping must be active before the returned VA is dereferenced.
+ */
+static inline uintptr_t kernel_phys_to_virt(uintptr_t pa)
+{
+    return pa + KERNEL_LINEAR_BASE;
+}
+
 /** Fill count bytes at dest with the low byte of value; return dest. */
 void *memset(void *dest, int value, size_t count);
+
+/** Copy size bytes between non-overlapping memory regions; return dest. */
+void *memcpy(void *dest, const void *src, size_t size);
 
 /** Read an aligned 32-bit memory-mapped I/O register. */
 uint32_t get32(uintptr_t addr);

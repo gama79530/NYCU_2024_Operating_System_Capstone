@@ -68,4 +68,13 @@
 #error "CONFIG_SHELL_MAX_ARGS must be at least 1"
 #endif
 
+/* Mailbox polling is bounded; this is an iteration limit, not a time duration. */
+#ifndef CONFIG_MAILBOX_TIMEOUT
+#define CONFIG_MAILBOX_TIMEOUT 1000000
+#endif
+
+#if CONFIG_MAILBOX_TIMEOUT < 1
+#error "CONFIG_MAILBOX_TIMEOUT must be at least 1"
+#endif
+
 #endif

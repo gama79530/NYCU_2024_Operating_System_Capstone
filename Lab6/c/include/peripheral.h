@@ -89,4 +89,28 @@
 #define AUX_MU_LSR_DATA_READY    (1 << 0)
 #define AUX_MU_LSR_TX_READY      (1 << 5)
 
+/*****************************************************************************************
+ * MAILBOX
+ * Property protocol: https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface
+ * Register offsets: https://github.com/raspberrypi/firmware/wiki/Mailboxes#mailbox-registers
+ ******************************************************************************************/
+#define MAILBOX_BASE (MMIO_BASE + 0x0000B880)
+
+/* Mailbox 0: VC-to-ARM receive FIFO. */
+#define MAILBOX_READ         (MAILBOX_BASE + 0x00)
+#define MAILBOX_POLL         (MAILBOX_BASE + 0x10)
+#define MAILBOX_SENDER       (MAILBOX_BASE + 0x14)
+#define MAILBOX_STATUS       (MAILBOX_BASE + 0x18)
+#define MAILBOX_CONFIG       (MAILBOX_BASE + 0x1C)
+
+/* Mailbox 1: ARM-to-VC transmit FIFO. */
+#define MAILBOX_WRITE        (MAILBOX_BASE + 0x20)
+#define MAILBOX_WRITE_POLL   (MAILBOX_BASE + 0x30)
+#define MAILBOX_WRITE_SENDER (MAILBOX_BASE + 0x34)
+#define MAILBOX_WRITE_STATUS (MAILBOX_BASE + 0x38)
+#define MAILBOX_WRITE_CONFIG (MAILBOX_BASE + 0x3C)
+
+#define MAILBOX_STATUS_EMPTY 0x40000000
+#define MAILBOX_STATUS_FULL  0x80000000
+
 #endif
