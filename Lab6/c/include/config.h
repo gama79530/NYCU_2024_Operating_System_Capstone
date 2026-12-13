@@ -77,4 +77,13 @@
 #error "CONFIG_MAILBOX_TIMEOUT must be at least 1"
 #endif
 
+/* Watchdog delay in hardware ticks; the time field is 20 bits wide. */
+#ifndef CONFIG_REBOOT_TICKS
+#define CONFIG_REBOOT_TICKS 100
+#endif
+
+#if CONFIG_REBOOT_TICKS < 1 || CONFIG_REBOOT_TICKS > 0x000FFFFF
+#error "CONFIG_REBOOT_TICKS must fit the watchdog time field"
+#endif
+
 #endif

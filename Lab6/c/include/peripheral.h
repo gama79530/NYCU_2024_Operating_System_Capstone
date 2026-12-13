@@ -113,4 +113,13 @@
 #define MAILBOX_STATUS_EMPTY 0x40000000
 #define MAILBOX_STATUS_FULL  0x80000000
 
+/***** Power management *****/
+/* https://nycu-caslab.github.io/OSC2024/labs/lab1.html#advanced-exercise-1-reboot-30 */
+/* https://github.com/torvalds/linux/blob/master/drivers/watchdog/bcm2835_wdt.c */
+#define PM_BASE (MMIO_BASE + 0x00100000)
+
+#define PM_RSTC (PM_BASE + 0x0000001C)
+#define PM_RSTS (PM_BASE + 0x00000020)
+#define PM_WDOG (PM_BASE + 0x00000024)
+
 #endif

@@ -4,6 +4,7 @@
 #include "error.h"
 #include "mailbox.h"
 #include "mini_uart.h"
+#include "power.h"
 #include "printf.h"
 #include "string.h"
 #include "types.h"
@@ -66,6 +67,8 @@ static void cmd_help(size_t argc, char *argv[]);
 static void cmd_hello(size_t argc, char *argv[]);
 /** Query board revision, ARM memory, or both through the firmware mailbox. */
 static void cmd_mailbox(size_t argc, char *argv[]);
+/** Reboot through the watchdog when invoked without extra arguments. */
+static void cmd_reboot(size_t argc, char *argv[]);
 
 /** Convert the consecutive negative error codes into message-table entries. */
 static const char *shell_error_string(shell_error_t error);
@@ -197,6 +200,7 @@ static const command_t *shell_get_commands(size_t *count)
         {"help", "help [command]", "List commands or show help for one command", cmd_help},
         {"hello", "hello", "Print Hello World!", cmd_hello},
         {"mailbox", "mailbox [revision|memory]...", "Print all or selected hardware information", cmd_mailbox},
+        {"reboot", "reboot", "Reboot the Raspberry Pi", cmd_reboot},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -306,6 +310,17 @@ static void cmd_mailbox(size_t argc, char *argv[])
         printf("ARM memory base: 0x%08X\n", memory_base);
         printf("ARM memory size: 0x%08X\n", memory_size);
     }
+}
+
+static void cmd_reboot(size_t argc, char *argv[])
+{
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    printf("Rebooting...\n");
+    power_reboot();
 }
 
 static const char *shell_error_string(shell_error_t error)
