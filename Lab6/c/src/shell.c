@@ -8,6 +8,7 @@
 #include "printf.h"
 #include "string.h"
 #include "types.h"
+#include "util.h"
 
 /***** Private constants *****/
 
@@ -32,6 +33,8 @@ typedef enum {
 } shell_error_t;
 
 /***** Private data *****/
+
+static const fdt_t *shell_fdt;
 
 static const char *const shell_error_messages[] = {
     "Command is too long.",
@@ -69,6 +72,10 @@ static void cmd_hello(size_t argc, char *argv[]);
 static void cmd_mailbox(size_t argc, char *argv[]);
 /** Reboot through the watchdog when invoked without extra arguments. */
 static void cmd_reboot(size_t argc, char *argv[]);
+/** Show the DTB physical and virtual addresses. */
+static void cmd_dtb(size_t argc, char *argv[]);
+/** Print a labeled full-width address through the existing 32-bit formatter. */
+static void shell_print_address(const char *label, uintptr_t address);
 
 /** Convert the consecutive negative error codes into message-table entries. */
 static const char *shell_error_string(shell_error_t error);
@@ -77,11 +84,12 @@ static void shell_print_error(shell_error_t error);
 
 /***** Function implementations *****/
 
-void shell_run(void)
+void shell_run(const fdt_t *fdt)
 {
     char buffer[CONFIG_SHELL_BUFFER_SIZE];
     char *argv[CONFIG_SHELL_MAX_ARGS];
 
+    shell_fdt = fdt;
     printf("Simple shell ready. Type \"help\" for available commands.\n");
 
     while (true) {
@@ -201,6 +209,7 @@ static const command_t *shell_get_commands(size_t *count)
         {"hello", "hello", "Print Hello World!", cmd_hello},
         {"mailbox", "mailbox [revision|memory]...", "Print all or selected hardware information", cmd_mailbox},
         {"reboot", "reboot", "Reboot the Raspberry Pi", cmd_reboot},
+        {"dtb", "dtb", "Print devicetree addresses", cmd_dtb},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -321,6 +330,27 @@ static void cmd_reboot(size_t argc, char *argv[])
 
     printf("Rebooting...\n");
     power_reboot();
+}
+
+static void cmd_dtb(size_t argc, char *argv[])
+{
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (shell_fdt == NULL) {
+        printf("FDT unavailable.\n");
+        return;
+    }
+
+    shell_print_address("DTB PA      ", kernel_virt_to_phys((uintptr_t) shell_fdt->base));
+    shell_print_address("DTB VA      ", (uintptr_t) shell_fdt->base);
+}
+
+static void shell_print_address(const char *label, uintptr_t address)
+{
+    printf("%s: 0x%08x%08x\n", label,
+           (unsigned int) (address >> 32), (unsigned int) address);
 }
 
 static const char *shell_error_string(shell_error_t error)
