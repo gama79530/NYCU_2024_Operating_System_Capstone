@@ -77,6 +77,13 @@
 #error "CONFIG_MAILBOX_TIMEOUT must be at least 1"
 #endif
 
+/* Bound the parser's node stack without allocating memory during early boot. */
+#define CONFIG_FDT_MAX_DEPTH 32
+
+#if CONFIG_FDT_MAX_DEPTH < 1
+#error "CONFIG_FDT_MAX_DEPTH must be at least 1"
+#endif
+
 /* Watchdog delay in hardware ticks; the time field is 20 bits wide. */
 #ifndef CONFIG_REBOOT_TICKS
 #define CONFIG_REBOOT_TICKS 100

@@ -34,6 +34,15 @@ static inline uintptr_t align_down(uintptr_t value, uintptr_t alignment)
     return value & ~(alignment - 1);
 }
 
+/** Read a big-endian 32-bit integer without requiring pointer alignment. */
+static inline uint32_t read_be32(const void *ptr)
+{
+    const uint8_t *bytes = ptr;
+
+    return ((uint32_t) bytes[0] << 24) | ((uint32_t) bytes[1] << 16) |
+           ((uint32_t) bytes[2] << 8) | (uint32_t) bytes[3];
+}
+
 /**
  * Convert a VA in the kernel linear mapping to its PA.
  * Requires a mapped kernel VA; does not walk page tables or translate user VAs.
