@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include "error.h"
+#include "initramfs.h"
 #include "mailbox.h"
 #include "mini_uart.h"
 #include "power.h"
@@ -72,8 +73,12 @@ static void cmd_hello(size_t argc, char *argv[]);
 static void cmd_mailbox(size_t argc, char *argv[]);
 /** Reboot through the watchdog when invoked without extra arguments. */
 static void cmd_reboot(size_t argc, char *argv[]);
-/** Show the DTB physical and virtual addresses. */
+/** Show the DTB mapping and the initramfs physical range. */
 static void cmd_dtb(size_t argc, char *argv[]);
+/** List entries in the initramfs archive. */
+static void cmd_ls(size_t argc, char *argv[]);
+/** Print the bytes of a named archive entry. */
+static void cmd_cat(size_t argc, char *argv[]);
 /** Print a labeled full-width address through the existing 32-bit formatter. */
 static void shell_print_address(const char *label, uintptr_t address);
 
@@ -209,7 +214,9 @@ static const command_t *shell_get_commands(size_t *count)
         {"hello", "hello", "Print Hello World!", cmd_hello},
         {"mailbox", "mailbox [revision|memory]...", "Print all or selected hardware information", cmd_mailbox},
         {"reboot", "reboot", "Reboot the Raspberry Pi", cmd_reboot},
-        {"dtb", "dtb", "Print devicetree addresses", cmd_dtb},
+        {"dtb", "dtb", "Print devicetree addresses and initramfs information", cmd_dtb},
+        {"ls", "ls", "List files in the initramfs archive", cmd_ls},
+        {"cat", "cat <path>", "Print a file from the initramfs archive", cmd_cat},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -334,6 +341,10 @@ static void cmd_reboot(size_t argc, char *argv[])
 
 static void cmd_dtb(size_t argc, char *argv[])
 {
+    uintptr_t begin;
+    uintptr_t end;
+    fdt_error_t error;
+
     if (argc != 1) {
         shell_print_usage(shell_find_command(argv[0]));
         return;
@@ -345,6 +356,73 @@ static void cmd_dtb(size_t argc, char *argv[])
 
     shell_print_address("DTB PA      ", kernel_virt_to_phys((uintptr_t) shell_fdt->base));
     shell_print_address("DTB VA      ", (uintptr_t) shell_fdt->base);
+
+    error = initramfs_read_range_from_fdt(shell_fdt, &begin, &end);
+    if (error == FDT_SUCCESS) {
+        shell_print_address("initrd start", begin);
+        shell_print_address("initrd end  ", end);
+    } else {
+        printf("initramfs: %s\n", fdt_error_string(error));
+    }
+}
+
+static void cmd_ls(size_t argc, char *argv[])
+{
+    const uint8_t *cursor;
+    initramfs_file_t file;
+    initramfs_error_t error;
+
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    cursor = initramfs_begin();
+    while ((error = initramfs_next(&cursor, &file)) == INITRAMFS_SUCCESS) {
+        if (strcmp(".", file.name) == 0) {
+            continue;
+        }
+
+        printf("%s (%u bytes)\n", file.name, (unsigned int) file.size);
+    }
+
+    if (error != INITRAMFS_END) {
+        printf("Initramfs error: %s\n", initramfs_error_string(error));
+    }
+}
+
+static void cmd_cat(size_t argc, char *argv[])
+{
+    const uint8_t *cursor;
+    initramfs_file_t file;
+    initramfs_error_t error;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    cursor = initramfs_begin();
+    while ((error = initramfs_next(&cursor, &file)) == INITRAMFS_SUCCESS) {
+        if (!initramfs_path_matches(argv[1], file.name)) {
+            continue;
+        }
+
+        for (size_t i = 0; i < file.size; i++) {
+            printf("%c", file.data[i]);
+        }
+        if (file.size == 0 || file.data[file.size - 1] != '\n') {
+            printf("\n");
+        }
+        return;
+    }
+
+    if (error != INITRAMFS_END) {
+        printf("Initramfs error: %s\n", initramfs_error_string(error));
+        return;
+    }
+
+    printf("File not found: %s\n", argv[1]);
 }
 
 static void shell_print_address(const char *label, uintptr_t address)
