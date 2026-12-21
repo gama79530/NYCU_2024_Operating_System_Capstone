@@ -1,3 +1,4 @@
+#include "allocator.h"
 #include "config.h"
 #include "fdt.h"
 #include "initramfs.h"
@@ -36,6 +37,7 @@ void main(uintptr_t dtb_addr)
     /* UART must be ready before it becomes the printf output destination. */
     mini_uart_init();
     init_printf(NULL, printf_putc);
+    simple_allocator_init();
 
     error = init_boot_fdt(dtb_addr);
     if (error != FDT_SUCCESS) {

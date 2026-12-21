@@ -1,5 +1,6 @@
 #include "shell.h"
 
+#include "allocator.h"
 #include "config.h"
 #include "error.h"
 #include "initramfs.h"
@@ -79,6 +80,10 @@ static void cmd_dtb(size_t argc, char *argv[]);
 static void cmd_ls(size_t argc, char *argv[]);
 /** Print the bytes of a named archive entry. */
 static void cmd_cat(size_t argc, char *argv[]);
+/** Show the startup heap bounds, cursor, and remaining space. */
+static void cmd_heap(size_t argc, char *argv[]);
+/** Allocate a decimal byte count from the startup heap. */
+static void cmd_alloc(size_t argc, char *argv[]);
 /** Print a labeled full-width address through the existing 32-bit formatter. */
 static void shell_print_address(const char *label, uintptr_t address);
 
@@ -217,6 +222,8 @@ static const command_t *shell_get_commands(size_t *count)
         {"dtb", "dtb", "Print devicetree addresses and initramfs information", cmd_dtb},
         {"ls", "ls", "List files in the initramfs archive", cmd_ls},
         {"cat", "cat <path>", "Print a file from the initramfs archive", cmd_cat},
+        {"heap", "heap", "Show the startup heap state", cmd_heap},
+        {"alloc", "alloc <bytes>", "Allocate bytes from the startup heap", cmd_alloc},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -423,6 +430,41 @@ static void cmd_cat(size_t argc, char *argv[])
     }
 
     printf("File not found: %s\n", argv[1]);
+}
+
+static void cmd_heap(size_t argc, char *argv[])
+{
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    shell_print_address("Heap begin VA  ", simple_allocator_begin());
+    shell_print_address("Heap current VA", simple_allocator_current());
+    shell_print_address("Heap end VA    ", simple_allocator_end());
+    printf("Heap remaining: %u bytes\n", (unsigned int) simple_allocator_remaining());
+}
+
+static void cmd_alloc(size_t argc, char *argv[])
+{
+    unsigned long size;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (!strntoul(argv[1], strlen(argv[1]), 10, &size) || size == 0) {
+        printf("Invalid size: %s\n", argv[1]);
+        return;
+    }
+
+    void *ptr = simple_malloc(size);
+    if (ptr == NULL) {
+        printf("Startup heap has insufficient space.\n");
+        return;
+    }
+
+    shell_print_address("Allocated VA", (uintptr_t) ptr);
 }
 
 static void shell_print_address(const char *label, uintptr_t address)
