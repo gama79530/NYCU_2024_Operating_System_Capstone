@@ -35,7 +35,7 @@ Earlier implementations remain references for code that can be reused after revi
 
 Pull the EL2-to-EL1 setup and minimal exception diagnostics forward from Lab3-B1
 because they are needed for EL1 MMU bring-up. Complete user-mode exception handling
-at Step 16. Bootstrap page tables use reserved, page-aligned storage so these early
+at Step 13. Bootstrap page tables use reserved, page-aligned storage so these early
 steps do not depend on an allocator that has not been implemented yet.
 
 ### Steps 8-10: Loading and Resource Discovery
@@ -50,45 +50,62 @@ The bootloader can remain MMU-off. Its physical relocation is separate from the
 kernel's virtual mappings. Read firmware structures through mapped pointers while
 keeping the physical address values decoded from their properties distinct.
 
-### Steps 11-15: Memory Allocation
+### Steps 11-12: Memory Allocation
 
 | Step | Implementation | Exercise coverage | Completion checkpoint |
 | --- | --- | --- | --- |
-| 11 | Buddy allocation over a known unused RAM region | **Lab4-B1** | Allocate contiguous frames, split blocks, free, and coalesce |
-| 12 | Efficient frame lookup and allocation/free operations | **Lab4-A1** | Meet the required complexity while keeping physical indices distinct from kernel pointers |
-| 13 | Physical-memory reservation API | **Lab4-A2** | Keep reserved ranges out of allocatable memory |
-| 14 | Startup bookkeeping, dynamic frame metadata, and usable-RAM handoff to buddy | **Lab4-A3** | Preserve the kernel, bootstrap tables, stacks, DTB, initramfs, startup allocations, and spin tables |
-| 15 | Dynamic allocation for small objects and larger requests | **Lab4-B2** | Allocate/free through kernel VAs and release backing frames correctly |
+| 11 | Efficient physical page allocation with boot reservations and startup metadata | **Lab4-B1**, **Lab4-A1**, **Lab4-A2**, **Lab4-A3** | Manage DTB-described RAM below the device mapping, protect reserved frames, and split and coalesce through per-order free lists |
+| 12 | Dynamic allocation for small objects and larger requests | **Lab4-B2** | Allocate/free through kernel VAs and release backing frames correctly |
+
+Step 11 follows Lab 5's startup flow. Boot reads the first contiguous RAM range
+from `/memory@0` or `/memory` via the generic FDT property API and passes it to
+buddy with separate reservations for the spin table, kernel stack, kernel image,
+BSS, bootstrap page tables, startup heap, DTB, and initramfs. Boot registers the
+initramfs with the CPIO reader before buddy initialization. Buddy clips the RAM
+range at the device mapping and uses physical frame indices with kernel virtual
+addresses for free-list links. This boot path assumes one RAM bank and does not
+enumerate additional firmware carve-outs.
+
+The startup heap's entire range, `[SIMPLE_HEAP_BEGIN, SIMPLE_HEAP_END)`, is
+**RESERVED** from buddy allocation. Boot checks that the DTB and initramfs
+do not overlap the startup heap before handing the reservations to buddy.
+Buddy allocates its frame metadata from the heap. The startup allocator has
+no reclamation mechanism and can still use the unused tail of the heap.
+
+Use `buddy` to see the managed physical range and free blocks by order,
+`page_alloc <order>` to allocate contiguous 4 KiB frames, and
+`page_free <hex-va>` to release a block. After freeing all test allocations,
+`buddy` should show the original free-page total and order counts.
 
 Complete allocation before introducing allocator-backed timer queues, deferred
 tasks, and process objects. Frame ownership should allow later sharing, but COW
-reference-counting behavior is implemented at Step 29.
+reference-counting behavior is implemented at Step 26.
 
-### Steps 16-20: Exceptions and Interrupts
+### Steps 13-17: Exceptions and Interrupts
 
 | Step | Implementation | Exercise coverage | Completion checkpoint |
 | --- | --- | --- | --- |
-| 16 | User code/stack mappings, EL0 entry, SVC handling, and full context save/restore | **Lab3-B1 (complete)** + **Lab6-B2 (partial)** | Run a small EL0 program, enter the mapped EL1 handler, and resume correctly |
-| 17 | Core timer interrupt and rearming | **Lab3-B2** | Interrupt EL0 execution, report elapsed time, and rearm for two seconds later |
-| 18 | UART RX/TX interrupts and asynchronous buffers | **Lab3-B3** | Operate UART without continuous polling |
-| 19 | One-shot timer multiplexing and nonblocking timeout commands | **Lab3-A1** | Execute multiple timeouts in the expected order |
-| 20 | Deferred tasks, nested interrupts, and priority-based task preemption | **Lab3-A2** | Allow higher-priority work to interrupt lower-priority processing without corrupting context |
+| 13 | User code/stack mappings, EL0 entry, SVC handling, and full context save/restore | **Lab3-B1 (complete)** + **Lab6-B2 (partial)** | Run a small EL0 program, enter the mapped EL1 handler, and resume correctly |
+| 14 | Core timer interrupt and rearming | **Lab3-B2** | Interrupt EL0 execution, report elapsed time, and rearm for two seconds later |
+| 15 | UART RX/TX interrupts and asynchronous buffers | **Lab3-B3** | Operate UART without continuous polling |
+| 16 | One-shot timer multiplexing and nonblocking timeout commands | **Lab3-A1** | Execute multiple timeouts in the expected order |
+| 17 | Deferred tasks, nested interrupts, and priority-based task preemption | **Lab3-A2** | Allow higher-priority work to interrupt lower-priority processing without corrupting context |
 
-Step 16 needs one user execution context, not a complete process system. Establish
+Step 13 needs one user execution context, not a complete process system. Establish
 fault diagnostics here, but defer demand allocation until regions and process
 lifecycle handling exist. Keep vectors, kernel stacks, callbacks, and their data
 mapped throughout interrupt and exception handling.
 
-### Steps 21-26: Threads, Processes, and Integration
+### Steps 18-23: Threads, Processes, and Integration
 
 | Step | Implementation | Exercise coverage | Completion checkpoint |
 | --- | --- | --- | --- |
-| 21 | Kernel threads, cooperative round-robin switching, idle thread, and zombie reclamation | **Lab5-B1** | Run multiple yielding threads and reclaim their resources after completion |
-| 22 | Timer-driven kernel preemption and critical-section protection | **Lab5-B2 (partial)** | Share the CPU between threads that never voluntarily yield |
-| 23 | Per-process address spaces, user scheduling/preemption, and getpid/UART syscalls | **Lab5-B2 (partial)** + **Lab6-B2 (partial)** | Run separate processes at the same user VAs with independent backing memory |
-| 24 | Exec, eager-copy fork, exit, kill, user mailbox calls, and complete cleanup | **Lab5-B2 (complete)** + **Lab6-B2 (complete)** | Preserve process isolation and correctly reclaim page tables and backing memory |
-| 25 | Signal registration/delivery, user handler stacks, and return trampolines | **Lab5-A1** | Execute registered handlers in EL0 and restore interrupted context |
-| 26 | Video Player, display mappings, timer access, and interactive process operations | **Lab5-Video** + **Lab6-Video** | Run the Lab 6 test program with video playback and a responsive user shell |
+| 18 | Kernel threads, cooperative round-robin switching, idle thread, and zombie reclamation | **Lab5-B1** | Run multiple yielding threads and reclaim their resources after completion |
+| 19 | Timer-driven kernel preemption and critical-section protection | **Lab5-B2 (partial)** | Share the CPU between threads that never voluntarily yield |
+| 20 | Per-process address spaces, user scheduling/preemption, and getpid/UART syscalls | **Lab5-B2 (partial)** + **Lab6-B2 (partial)** | Run separate processes at the same user VAs with independent backing memory |
+| 21 | Exec, eager-copy fork, exit, kill, user mailbox calls, and complete cleanup | **Lab5-B2 (complete)** + **Lab6-B2 (complete)** | Preserve process isolation and correctly reclaim page tables and backing memory |
+| 22 | Signal registration/delivery, user handler stacks, and return trampolines | **Lab5-A1** | Execute registered handlers in EL0 and restore interrupted context |
+| 23 | Video Player, display mappings, timer access, and interactive process operations | **Lab5-Video** + **Lab6-Video** | Run the Lab 6 test program with video playback and a responsive user shell |
 
 Implement address-space switching alongside user scheduling. Keep kernel stacks and
 metadata accessible through shared kernel mappings. Fork preserves user VAs and
@@ -98,16 +115,16 @@ Reserve syscall number 10 for mmap when designing the syscall ABI, and choose a
 nonconflicting internal sigreturn number. Complete signals before the full Video
 Player integration checkpoint.
 
-At Step 26, all Lab 1-5 functionality and the basic Lab 6 VM integration are covered.
+At Step 23, all Lab 1-5 functionality and the basic Lab 6 VM integration are covered.
 The roadmap continues through the remaining Lab 6 advanced exercises below.
 
-### Steps 27-29: Advanced Virtual Memory
+### Steps 24-26: Advanced Virtual Memory
 
 | Step | Implementation | Exercise coverage | Completion checkpoint |
 | --- | --- | --- | --- |
-| 27 | Anonymous regions, protection, and the mmap syscall | **Lab6-A1** | Handle address selection, alignment, overlap, and access protection |
-| 28 | Fault-driven allocation and invalid-access termination | **Lab6-A2** | Allocate backing pages on demand and terminate the process on illegal access |
-| 29 | Copy-on-write fork and shared-frame reference counting | **Lab6-A3** | Resolve writes to shared pages correctly; repeat process, mailbox, and Video Player checks |
+| 24 | Anonymous regions, protection, and the mmap syscall | **Lab6-A1** | Handle address selection, alignment, overlap, and access protection |
+| 25 | Fault-driven allocation and invalid-access termination | **Lab6-A2** | Allocate backing pages on demand and terminate the process on illegal access |
+| 26 | Copy-on-write fork and shared-frame reference counting | **Lab6-A3** | Resolve writes to shared pages correctly; repeat process, mailbox, and Video Player checks |
 
 These are part of the full Lab 1-6 route. The final checkpoint requires all earlier
 capabilities to continue working with demand paging and COW enabled.

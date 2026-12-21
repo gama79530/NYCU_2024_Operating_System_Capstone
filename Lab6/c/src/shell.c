@@ -1,6 +1,7 @@
 #include "shell.h"
 
 #include "allocator.h"
+#include "buddy.h"
 #include "config.h"
 #include "error.h"
 #include "initramfs.h"
@@ -74,7 +75,7 @@ static void cmd_hello(size_t argc, char *argv[]);
 static void cmd_mailbox(size_t argc, char *argv[]);
 /** Reboot through the watchdog when invoked without extra arguments. */
 static void cmd_reboot(size_t argc, char *argv[]);
-/** Show the DTB mapping and the initramfs physical range. */
+/** Show the DTB mapping and the RAM/initramfs physical ranges. */
 static void cmd_dtb(size_t argc, char *argv[]);
 /** List entries in the initramfs archive. */
 static void cmd_ls(size_t argc, char *argv[]);
@@ -84,6 +85,12 @@ static void cmd_cat(size_t argc, char *argv[]);
 static void cmd_heap(size_t argc, char *argv[]);
 /** Allocate a decimal byte count from the startup heap. */
 static void cmd_alloc(size_t argc, char *argv[]);
+/** Show the buddy allocator's physical range and free blocks by order. */
+static void cmd_buddy(size_t argc, char *argv[]);
+/** Allocate a buddy block of the requested order and print its kernel VA. */
+static void cmd_page_alloc(size_t argc, char *argv[]);
+/** Free a raw buddy allocation by its kernel VA. */
+static void cmd_page_free(size_t argc, char *argv[]);
 /** Print a labeled full-width address through the existing 32-bit formatter. */
 static void shell_print_address(const char *label, uintptr_t address);
 
@@ -219,11 +226,14 @@ static const command_t *shell_get_commands(size_t *count)
         {"hello", "hello", "Print Hello World!", cmd_hello},
         {"mailbox", "mailbox [revision|memory]...", "Print all or selected hardware information", cmd_mailbox},
         {"reboot", "reboot", "Reboot the Raspberry Pi", cmd_reboot},
-        {"dtb", "dtb", "Print devicetree addresses and initramfs information", cmd_dtb},
+        {"dtb", "dtb", "Print devicetree RAM and initramfs information", cmd_dtb},
         {"ls", "ls", "List files in the initramfs archive", cmd_ls},
         {"cat", "cat <path>", "Print a file from the initramfs archive", cmd_cat},
         {"heap", "heap", "Show the startup heap state", cmd_heap},
         {"alloc", "alloc <bytes>", "Allocate bytes from the startup heap", cmd_alloc},
+        {"buddy", "buddy", "Show free page blocks by order", cmd_buddy},
+        {"page_alloc", "page_alloc <order>", "Allocate 2^order contiguous pages", cmd_page_alloc},
+        {"page_free", "page_free <hex-va>", "Free a block by its kernel VA", cmd_page_free},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -348,8 +358,7 @@ static void cmd_reboot(size_t argc, char *argv[])
 
 static void cmd_dtb(size_t argc, char *argv[])
 {
-    uintptr_t begin;
-    uintptr_t end;
+    physical_range_t range;
     fdt_error_t error;
 
     if (argc != 1) {
@@ -364,10 +373,18 @@ static void cmd_dtb(size_t argc, char *argv[])
     shell_print_address("DTB PA      ", kernel_virt_to_phys((uintptr_t) shell_fdt->base));
     shell_print_address("DTB VA      ", (uintptr_t) shell_fdt->base);
 
-    error = initramfs_read_range_from_fdt(shell_fdt, &begin, &end);
+    error = buddy_read_range_from_fdt(shell_fdt, &range.begin, &range.end);
     if (error == FDT_SUCCESS) {
-        shell_print_address("initrd start", begin);
-        shell_print_address("initrd end  ", end);
+        shell_print_address("RAM start   ", range.begin);
+        shell_print_address("RAM end     ", range.end);
+    } else {
+        printf("RAM: %s\n", fdt_error_string(error));
+    }
+
+    error = initramfs_read_range_from_fdt(shell_fdt, &range.begin, &range.end);
+    if (error == FDT_SUCCESS) {
+        shell_print_address("initrd start", range.begin);
+        shell_print_address("initrd end  ", range.end);
     } else {
         printf("initramfs: %s\n", fdt_error_string(error));
     }
@@ -465,6 +482,79 @@ static void cmd_alloc(size_t argc, char *argv[])
     }
 
     shell_print_address("Allocated VA", (uintptr_t) ptr);
+}
+
+static void cmd_buddy(size_t argc, char *argv[])
+{
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (!buddy_is_ready()) {
+        printf("Buddy allocator is unavailable.\n");
+        return;
+    }
+
+    size_t free_pages = 0;
+
+    shell_print_address("Managed begin PA", buddy_begin_pa());
+    shell_print_address("Managed end PA", buddy_end_pa());
+    for (size_t order = 0; order <= CONFIG_BUDDY_MAX_ORDER; order++) {
+        size_t blocks = buddy_free_block_count(order);
+
+        free_pages += blocks << order;
+        printf("Order %u free blocks: %u\n", (unsigned int) order, (unsigned int) blocks);
+    }
+    printf("Free pages: %u\n", (unsigned int) free_pages);
+}
+
+static void cmd_page_alloc(size_t argc, char *argv[])
+{
+    unsigned long order;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (!strntoul(argv[1], strlen(argv[1]), 10, &order) || order > CONFIG_BUDDY_MAX_ORDER) {
+        printf("Page order must be between 0 and %u.\n", (unsigned int) CONFIG_BUDDY_MAX_ORDER);
+        return;
+    }
+
+    void *block = buddy_alloc_order(order);
+
+    if (block == NULL) {
+        printf("Buddy allocation failed.\n");
+        return;
+    }
+
+    shell_print_address("Page block VA", (uintptr_t) block);
+}
+
+static void cmd_page_free(size_t argc, char *argv[])
+{
+    unsigned long address;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    const char *hex = argv[1];
+
+    if (hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
+        hex += 2;
+    }
+    if (*hex == '\0' || !strntoul(hex, strlen(hex), 16, &address)) {
+        printf("Invalid hexadecimal address: %s\n", argv[1]);
+        return;
+    }
+    if (!buddy_free_pages((void *) address)) {
+        printf("Address is not an allocated page block.\n");
+        return;
+    }
+
+    printf("Page block freed.\n");
 }
 
 static void shell_print_address(const char *label, uintptr_t address)

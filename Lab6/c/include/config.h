@@ -40,6 +40,8 @@
 #define CONFIG_SIMPLE_ALLOCATOR_SIZE      0x100000
 #define CONFIG_SIMPLE_ALLOCATOR_ALIGNMENT 8
 
+#define CONFIG_BUDDY_MAX_ORDER 15
+
 /* EL1 entry state and memory attributes. */
 #define HCR_EL2_VALUE HCR_EL2_RW_AARCH64
 
