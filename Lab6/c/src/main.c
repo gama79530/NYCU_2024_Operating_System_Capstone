@@ -72,6 +72,8 @@ void main(uintptr_t dtb_addr)
         }
         if (!memory_ready) {
             printf("Buddy allocator initialization failed.\n");
+        } else if (!kernel_allocator_init()) {
+            printf("Kernel allocator initialization failed.\n");
         }
     }
     shell_run(error == FDT_SUCCESS ? &boot_fdt : NULL);

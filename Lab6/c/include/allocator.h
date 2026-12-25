@@ -15,4 +15,19 @@ uintptr_t simple_allocator_current(void);
 uintptr_t simple_allocator_end(void);
 size_t simple_allocator_remaining(void);
 
+/**
+ * Set up the size classes and allocate the ownership bitmap from the startup heap.
+ * Returns false if already initialized, buddy is unavailable, or the bitmap cannot be allocated.
+ */
+bool kernel_allocator_init(void);
+
+/** Allocate uninitialized memory at an 8-byte-aligned kernel VA, or return NULL on failure. */
+void *kernel_malloc(size_t size);
+
+/** Free a live allocation by its original pointer. NULL succeeds and invalid pointers fail. */
+bool kernel_free(void *address);
+
+/** Test whether a kernel VA lies in the first page of an allocator-owned buddy block. */
+bool kernel_allocator_owns_head_page(const void *address);
+
 #endif

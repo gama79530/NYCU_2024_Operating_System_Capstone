@@ -4,6 +4,9 @@
 #include "config.h"
 #include "types.h"
 
+/** Recover the enclosing object from a pointer to one of its members. */
+#define container_of(ptr, type, member) ((type *) ((uint8_t *) (ptr) - offsetof(type, member)))
+
 /** Order explicit memory accesses system-wide. */
 #define data_memory_barrier() __asm__ volatile("dmb sy" ::: "memory")
 

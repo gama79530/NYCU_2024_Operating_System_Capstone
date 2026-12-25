@@ -91,6 +91,12 @@ static void cmd_buddy(size_t argc, char *argv[]);
 static void cmd_page_alloc(size_t argc, char *argv[]);
 /** Free a raw buddy allocation by its kernel VA. */
 static void cmd_page_free(size_t argc, char *argv[]);
+/** Allocate the requested byte count from the kernel allocator and print its VA. */
+static void cmd_malloc(size_t argc, char *argv[]);
+/** Free an allocation made by the malloc command. */
+static void cmd_free(size_t argc, char *argv[]);
+/** Parse a full-width hexadecimal address with an optional 0x prefix. */
+static bool shell_parse_hex_address(const char *hex, uintptr_t *address);
 /** Print a labeled full-width address through the existing 32-bit formatter. */
 static void shell_print_address(const char *label, uintptr_t address);
 
@@ -234,6 +240,8 @@ static const command_t *shell_get_commands(size_t *count)
         {"buddy", "buddy", "Show free page blocks by order", cmd_buddy},
         {"page_alloc", "page_alloc <order>", "Allocate 2^order contiguous pages", cmd_page_alloc},
         {"page_free", "page_free <hex-va>", "Free a block by its kernel VA", cmd_page_free},
+        {"malloc", "malloc <bytes>", "Allocate bytes from the kernel allocator", cmd_malloc},
+        {"free", "free <hex-va>", "Free an allocation from malloc", cmd_free},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -533,20 +541,19 @@ static void cmd_page_alloc(size_t argc, char *argv[])
 
 static void cmd_page_free(size_t argc, char *argv[])
 {
-    unsigned long address;
+    uintptr_t address;
 
     if (argc != 2) {
         shell_print_usage(shell_find_command(argv[0]));
         return;
     }
 
-    const char *hex = argv[1];
-
-    if (hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
-        hex += 2;
-    }
-    if (*hex == '\0' || !strntoul(hex, strlen(hex), 16, &address)) {
+    if (!shell_parse_hex_address(argv[1], &address)) {
         printf("Invalid hexadecimal address: %s\n", argv[1]);
+        return;
+    }
+    if (kernel_allocator_owns_head_page((const void *) address)) {
+        printf("Use free with the address returned by malloc.\n");
         return;
     }
     if (!buddy_free_pages((void *) address)) {
@@ -555,6 +562,61 @@ static void cmd_page_free(size_t argc, char *argv[])
     }
 
     printf("Page block freed.\n");
+}
+
+static void cmd_malloc(size_t argc, char *argv[])
+{
+    unsigned long size;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (!strntoul(argv[1], strlen(argv[1]), 10, &size) || size == 0) {
+        printf("Invalid size: %s\n", argv[1]);
+        return;
+    }
+
+    void *address = kernel_malloc(size);
+
+    if (address == NULL) {
+        printf("Kernel allocation failed.\n");
+        return;
+    }
+    shell_print_address("Kernel allocation VA", (uintptr_t) address);
+}
+
+static void cmd_free(size_t argc, char *argv[])
+{
+    uintptr_t address;
+
+    if (argc != 2) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+    if (!shell_parse_hex_address(argv[1], &address)) {
+        printf("Invalid hexadecimal address: %s\n", argv[1]);
+        return;
+    }
+    if (address == 0 || !kernel_free((void *) address)) {
+        printf("Address is not an active kernel allocation.\n");
+        return;
+    }
+    printf("Kernel allocation freed.\n");
+}
+
+static bool shell_parse_hex_address(const char *hex, uintptr_t *address)
+{
+    unsigned long value;
+
+    if (hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
+        hex += 2;
+    }
+    if (*hex == '\0' || !strntoul(hex, strlen(hex), 16, &value)) {
+        return false;
+    }
+    *address = (uintptr_t) value;
+    return true;
 }
 
 static void shell_print_address(const char *label, uintptr_t address)

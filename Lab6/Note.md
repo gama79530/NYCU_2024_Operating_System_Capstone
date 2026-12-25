@@ -77,6 +77,13 @@ Use `buddy` to see the managed physical range and free blocks by order,
 `page_free <hex-va>` to release a block. After freeing all test allocations,
 `buddy` should show the original free-page total and order counts.
 
+Step 12 adds `malloc <bytes>` and `free <hex-va>`. Small allocations use
+8-byte-aligned chunks from size-class pools, with sizes up to 1536 bytes.
+Each pool acquires pages from buddy and returns a page when its last live
+chunk is freed. Larger allocations round the payload and its header up to
+the smallest fitting buddy order. The allocator keeps an ownership bitmap
+in the startup heap and handles allocation and free on the boot core.
+
 Complete allocation before introducing allocator-backed timer queues, deferred
 tasks, and process objects. Frame ownership should allow later sharing, but COW
 reference-counting behavior is implemented at Step 26.
