@@ -4,9 +4,11 @@
 #include "buddy.h"
 #include "config.h"
 #include "error.h"
+#include "exception.h"
 #include "initramfs.h"
 #include "mailbox.h"
 #include "mini_uart.h"
+#include "mmu.h"
 #include "power.h"
 #include "printf.h"
 #include "string.h"
@@ -17,6 +19,10 @@
 
 #define SHELL_PROMPT      "$ "
 #define SHELL_ERROR_COUNT (sizeof(shell_error_messages) / sizeof(shell_error_messages[0]))
+
+/* The EL0 code and stack share an L3 table, with an unmapped page between them. */
+#define USER_CODE_VA  PAGE_SIZE
+#define USER_STACK_VA (3 * PAGE_SIZE)
 
 /***** Private types *****/
 
@@ -95,6 +101,10 @@ static void cmd_page_free(size_t argc, char *argv[]);
 static void cmd_malloc(size_t argc, char *argv[]);
 /** Free an allocation made by the malloc command. */
 static void cmd_free(size_t argc, char *argv[]);
+/** Load and run the Lab 3 EL0 demo from initramfs. */
+static void cmd_svc(size_t argc, char *argv[]);
+/** Map a flat user image and enter EL0. Return only if setup fails. */
+static void run_user_image(const initramfs_file_t *file);
 /** Parse a full-width hexadecimal address with an optional 0x prefix. */
 static bool shell_parse_hex_address(const char *hex, uintptr_t *address);
 /** Print a labeled full-width address through the existing 32-bit formatter. */
@@ -242,6 +252,7 @@ static const command_t *shell_get_commands(size_t *count)
         {"page_free", "page_free <hex-va>", "Free a block by its kernel VA", cmd_page_free},
         {"malloc", "malloc <bytes>", "Allocate bytes from the kernel allocator", cmd_malloc},
         {"free", "free <hex-va>", "Free an allocation from malloc", cmd_free},
+        {"svc", "svc", "Run the EL0 system call demo", cmd_svc},
     };
 
     *count = sizeof(commands) / sizeof(commands[0]);
@@ -603,6 +614,76 @@ static void cmd_free(size_t argc, char *argv[])
         return;
     }
     printf("Kernel allocation freed.\n");
+}
+
+static void cmd_svc(size_t argc, char *argv[])
+{
+    const char *path = "user.img";
+    const uint8_t *cursor = initramfs_begin();
+    initramfs_file_t file;
+    initramfs_error_t error;
+
+    if (argc != 1) {
+        shell_print_usage(shell_find_command(argv[0]));
+        return;
+    }
+
+    while ((error = initramfs_next(&cursor, &file)) == INITRAMFS_SUCCESS) {
+        if (!initramfs_path_matches(path, file.name)) {
+            continue;
+        }
+        run_user_image(&file);
+        return;
+    }
+
+    if (error != INITRAMFS_END) {
+        printf("Initramfs error: %s\n", initramfs_error_string(error));
+        return;
+    }
+    printf("File not found: %s\n", path);
+}
+
+static void run_user_image(const initramfs_file_t *file)
+{
+    if (file->size == 0 || file->size > PAGE_SIZE || file->size % sizeof(uint32_t) != 0) {
+        printf("Invalid EL0 image size.\n");
+        return;
+    }
+
+    void *tables = buddy_alloc_order(2);
+    if (tables == NULL) {
+        printf("Unable to allocate EL0 page tables.\n");
+        return;
+    }
+
+    void *pages = buddy_alloc_order(1);
+    if (pages == NULL) {
+        buddy_free_pages(tables);
+        printf("Unable to allocate EL0 code and stack.\n");
+        return;
+    }
+
+    memset(tables, 0, 4 * PAGE_SIZE);
+    memset(pages, 0, 2 * PAGE_SIZE);
+    memcpy(pages, file->data, file->size);
+
+    uintptr_t pgd = (uintptr_t) tables;
+    uintptr_t pud = pgd + PAGE_SIZE;
+    uintptr_t pmd = pud + PAGE_SIZE;
+    uintptr_t pte = pmd + PAGE_SIZE;
+    uintptr_t code_pa = kernel_virt_to_phys((uintptr_t) pages);
+    uint64_t flags = DESCRIPTOR_PAGE | DESCRIPTOR_ACCESS_FLAG | DESCRIPTOR_USER_ACCESS |
+                     DESCRIPTOR_PRIVILEGED_EXECUTE_NEVER | (MAIR_EL1_NORMAL_NC_IDX << 2);
+
+    map_pgd_entry(pgd, kernel_virt_to_phys(pud), USER_CODE_VA, DESCRIPTOR_TABLE);
+    map_pud_entry(pud, kernel_virt_to_phys(pmd), USER_CODE_VA, DESCRIPTOR_TABLE);
+    map_pmd_entry(pmd, kernel_virt_to_phys(pte), USER_CODE_VA, DESCRIPTOR_TABLE);
+    map_pte_entry(pte, code_pa, USER_CODE_VA, flags | DESCRIPTOR_READ_ONLY);
+    map_pte_entry(pte, code_pa + PAGE_SIZE, USER_STACK_VA,
+                  flags | DESCRIPTOR_UNPRIVILEGED_EXECUTE_NEVER);
+
+    mmu_install_user_root(kernel_virt_to_phys(pgd));
+    el0_enter(USER_CODE_VA, USER_STACK_VA + PAGE_SIZE);
 }
 
 static bool shell_parse_hex_address(const char *hex, uintptr_t *address)

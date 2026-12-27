@@ -21,6 +21,9 @@
  */
 void init_kernel_tables(uintptr_t pa_kernel_pgd, uintptr_t pa_kernel_pud, uintptr_t pa_kernel_pmd);
 
+/** Install the physical address of the user PGD in TTBR0_EL1 and invalidate stale translations. */
+void mmu_install_user_root(uintptr_t pgd_pa);
+
 /**
  * Write an L0 (PGD) descriptor pointing to an L1 (PUD) table.
  *

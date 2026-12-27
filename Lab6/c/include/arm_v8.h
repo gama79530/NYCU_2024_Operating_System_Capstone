@@ -12,13 +12,32 @@
  * M[3:0] = 0101 means returning to EL1h.
  * D/A/I/F mask debug, SError, IRQ and FIQ while entering EL1.
  */
-#define SPSR_EL2_MODE_EL1H   (0b0101)
-#define SPSR_EL2_MASK_FIQ    (1 << 6)
-#define SPSR_EL2_MASK_IRQ    (1 << 7)
-#define SPSR_EL2_MASK_SERROR (1 << 8)
-#define SPSR_EL2_MASK_DEBUG  (1 << 9)
-#define SPSR_EL2_DAIF_MASKED                                                                       \
-    (SPSR_EL2_MASK_DEBUG | SPSR_EL2_MASK_SERROR | SPSR_EL2_MASK_IRQ | SPSR_EL2_MASK_FIQ)
+#define SPSR_EL2_MODE_EL1H          (0b0101)
+#define SPSR_EL2_MASK_FIQ           (1 << 6)
+#define SPSR_EL2_MASK_IRQ           (1 << 7)
+#define SPSR_EL2_MASK_SERROR        (1 << 8)
+#define SPSR_EL2_MASK_DEBUG         (1 << 9)
+#define SPSR_EL2_DAIF_MASKED        (SPSR_EL2_MASK_DEBUG | \
+                                     SPSR_EL2_MASK_SERROR | \
+                                     SPSR_EL2_MASK_IRQ | \
+                                     SPSR_EL2_MASK_FIQ)
+
+/*
+ * SPSR_EL1, Saved Program Status Register (EL1).
+ * M[3:0] = 0000 means returning to EL0t.
+ * M[3:0] = 0101 means returning to EL1h.
+ */
+#define SPSR_EL1_MODE_EL0T          (0b0000)
+#define SPSR_EL1_MODE_EL1H          (0b0101)
+#define SPSR_EL1_MODE_MASK          0xf
+#define SPSR_EL1_MASK_FIQ           (1 << 6)
+#define SPSR_EL1_MASK_IRQ           (1 << 7)
+#define SPSR_EL1_MASK_SERROR        (1 << 8)
+#define SPSR_EL1_MASK_DEBUG         (1 << 9)
+#define SPSR_EL1_DAIF_MASKED        (SPSR_EL1_MASK_DEBUG | \
+                                     SPSR_EL1_MASK_SERROR | \
+                                     SPSR_EL1_MASK_IRQ | \
+                                     SPSR_EL1_MASK_FIQ)
 
 /* armv8_a_architecture_reference_manual.pdf: D5.4.1, p1772 */
 #define DESCRIPTOR_BLOCK 0x01  // block at L1–L2
@@ -27,9 +46,22 @@
 /* armv8_a_architecture_reference_manual.pdf: D5.4.2, p1775 */
 #define DESCRIPTOR_PAGE 0x03  // page at L3
 
-/* armv8_a_architecture_reference_manual.pdf: D5.4.3, p1776 */
-#define DESCRIPTOR_ACCESS_PERMISSION (1 << 6)   // AP[2:1] = 01: EL0/EL1 read/write
-#define DESCRIPTOR_ACCESS_FLAG       (1 << 10)  // AF, bit[10]
+/* armv8_a_architecture_reference_manual.pdf: D5.5.1, p1781
+ * Stage 1 EL1&0 data access permissions
+ *
+ * AP[2:1]   EL1          EL0
+ *   00      Read/write   No access
+ *   01      Read/write   Read/write
+ *   10      Read-only    No access
+ *   11      Read-only    Read-only
+ */
+#define DESCRIPTOR_USER_ACCESS (1 << 6)  // AP[1]: allow EL0 data access
+#define DESCRIPTOR_READ_ONLY   (1 << 7)  // AP[2]: deny writes
+
+/* Other descriptor attributes (armv8_a_architecture_reference_manual.pdf: D5.4.3, p1776). */
+#define DESCRIPTOR_ACCESS_FLAG                (1 << 10)     // AF, bit[10]
+#define DESCRIPTOR_PRIVILEGED_EXECUTE_NEVER   (1ULL << 53)  // PXN, bit[53]
+#define DESCRIPTOR_UNPRIVILEGED_EXECUTE_NEVER (1ULL << 54)  // UXN, bit[54]
 
 /* armv8_a_architecture_reference_manual.pdf:
  * - D5.4.3, p1776

@@ -20,7 +20,7 @@
 #define MMU_DEVICE_BLOCK_FLAGS                                                                     \
     (DESCRIPTOR_BLOCK | (MAIR_EL1_DEVICE_nGnRnE_IDX << 2) | DESCRIPTOR_ACCESS_FLAG)
 #define MMU_USER_PAGE_FLAGS                                                                        \
-    (DESCRIPTOR_PAGE | (MAIR_EL1_NORMAL_NC_IDX << 2) | DESCRIPTOR_ACCESS_PERMISSION |              \
+    (DESCRIPTOR_PAGE | (MAIR_EL1_NORMAL_NC_IDX << 2) | DESCRIPTOR_USER_ACCESS |                     \
      DESCRIPTOR_ACCESS_FLAG)
 
 /***** Private types *****/
@@ -69,3 +69,18 @@ DEFINE_MAP_ENTRY(map_pgd_entry, PGD_SHIFT)
 DEFINE_MAP_ENTRY(map_pud_entry, PUD_SHIFT)
 DEFINE_MAP_ENTRY(map_pmd_entry, PMD_SHIFT)
 DEFINE_MAP_ENTRY(map_pte_entry, PTE_SHIFT)
+
+void mmu_install_user_root(uintptr_t pgd_pa)
+{
+    /* Publish the new tables and discard translations from the previous ASID-zero root. */
+    __asm__ volatile(
+        "dsb sy\n"
+        "msr ttbr0_el1, %[pgd]\n"
+        "isb\n"
+        "tlbi vmalle1\n"
+        "dsb sy\n"
+        "isb\n"
+        :
+        : [pgd] "r"(pgd_pa)
+        : "memory");
+}

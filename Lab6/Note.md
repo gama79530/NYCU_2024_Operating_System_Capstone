@@ -103,6 +103,12 @@ fault diagnostics here, but defer demand allocation until regions and process
 lifecycle handling exist. Keep vectors, kernel stacks, callbacks, and their data
 mapped throughout interrupt and exception handling.
 
+Run `svc` to load `user.img` from initramfs. The existing Lab 3 demo runs on
+a read-only executable page with a writable, non-executable stack and an unmapped
+guard page. The SVC handler prints the values 1 through 5 as the program resumes
+after each call. The demo then loops in EL0, so reboot to run it again. If a
+synchronous fault occurs, the kernel prints its diagnostics and halts.
+
 ### Steps 18-23: Threads, Processes, and Integration
 
 | Step | Implementation | Exercise coverage | Completion checkpoint |

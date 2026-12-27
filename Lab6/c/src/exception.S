@@ -1,24 +1,5 @@
 #include "exception.h"
-
-/* Byte offsets must match exception_frame_t; 272 bytes preserves SP alignment. */
-#define EXCEPTION_FRAME_SIZE             272
-#define EXCEPTION_FRAME_REGS_0_1         0
-#define EXCEPTION_FRAME_REGS_2_3         16
-#define EXCEPTION_FRAME_REGS_4_5         32
-#define EXCEPTION_FRAME_REGS_6_7         48
-#define EXCEPTION_FRAME_REGS_8_9         64
-#define EXCEPTION_FRAME_REGS_10_11       80
-#define EXCEPTION_FRAME_REGS_12_13       96
-#define EXCEPTION_FRAME_REGS_14_15       112
-#define EXCEPTION_FRAME_REGS_16_17       128
-#define EXCEPTION_FRAME_REGS_18_19       144
-#define EXCEPTION_FRAME_REGS_20_21       160
-#define EXCEPTION_FRAME_REGS_22_23       176
-#define EXCEPTION_FRAME_REGS_24_25       192
-#define EXCEPTION_FRAME_REGS_26_27       208
-#define EXCEPTION_FRAME_REGS_28_29       224
-#define EXCEPTION_FRAME_REGS_30_RESERVED 240
-#define EXCEPTION_FRAME_SPSR_EL1_ELR_EL1 256
+#include "arm_v8.h"
 
 .section ".text"
 
@@ -48,7 +29,8 @@
     stp     x24, x25, [sp, #EXCEPTION_FRAME_REGS_24_25]
     stp     x26, x27, [sp, #EXCEPTION_FRAME_REGS_26_27]
     stp     x28, x29, [sp, #EXCEPTION_FRAME_REGS_28_29]
-    stp     x30, xzr, [sp, #EXCEPTION_FRAME_REGS_30_RESERVED]
+    mrs     x0, sp_el0
+    stp     x30, x0, [sp, #EXCEPTION_FRAME_REGS_30_SP_EL0]
 
     mrs     x0, spsr_el1
     mrs     x1, elr_el1
@@ -137,7 +119,8 @@ restore_exception_frame:
     msr     elr_el1, x1
     msr     spsr_el1, x0
 
-    ldp     x30, xzr, [sp, #EXCEPTION_FRAME_REGS_30_RESERVED]
+    ldp     x30, x0, [sp, #EXCEPTION_FRAME_REGS_30_SP_EL0]
+    msr     sp_el0, x0
     ldp     x28, x29, [sp, #EXCEPTION_FRAME_REGS_28_29]
     ldp     x26, x27, [sp, #EXCEPTION_FRAME_REGS_26_27]
     ldp     x24, x25, [sp, #EXCEPTION_FRAME_REGS_24_25]
@@ -156,3 +139,19 @@ restore_exception_frame:
 
     add     sp, sp, #EXCEPTION_FRAME_SIZE
     eret
+
+// x0 is the user entry address and x1 is the top of the user stack.
+.global el0_enter
+.type el0_enter, %function
+el0_enter:
+    msr     elr_el1, x0
+    msr     sp_el0, x1
+    mov     x2, #(SPSR_EL1_MODE_EL0T | SPSR_EL1_DAIF_MASKED)
+    msr     spsr_el1, x2
+
+    // Clear the kernel registers before entering EL0.
+    .irp reg, x0,x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
+    eret
+.size el0_enter, . - el0_enter
